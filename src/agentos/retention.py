@@ -2,7 +2,8 @@
 
 What can be removed, once older than the retention period (deleted or superseded memory counts from when it
 was deleted or superseded, as the audit log records): messages that were read, benchmark runs, released
-file claims, and memory records that were deleted or superseded (deleting a memory record only hides it; this removes its
+file claims, the output text of old evidence (replaced by a note; its exit code, hashes and command stay, so
+grades that cite it still check, and failure patterns leave it out), and memory records that were deleted or superseded (deleting a memory record only hides it; this removes its
 text for good, together with its search index entry). The audit log is never pruned: it is a hash chain,
 and removing an event would break verification. Audit payloads are redacted when they are written, so
 secrets do not reach it in the first place.
@@ -15,6 +16,7 @@ from datetime import UTC, datetime, timedelta
 from agentos import audit
 from agentos.db import write_tx
 from agentos.errors import PolicyDenied, UsageError
+from agentos.evidence import OUTPUT_REMOVED
 
 MIN_DAYS = 7
 _RULES = {
@@ -26,6 +28,9 @@ _RULES = {
               " created_at) < ?",
     "claims": "DELETE FROM claims WHERE released_at IS NOT NULL AND released_at < ?",
 }
+# rules that empty a field instead of removing the row: (table, condition, assignment)
+# old evidence keeps its row, exit code and hashes; its output text is replaced by a note that it was removed
+_BLANK = {"evidence_output": ("evidence", "output_tail != :mark AND finished_at < :cutoff", "output_tail = :mark")}
 
 
 def _cutoff(days: int, now: datetime | None = None) -> str:
@@ -38,6 +43,9 @@ def plan(conn: sqlite3.Connection, days: int = 90, now: datetime | None = None) 
     cutoff = _cutoff(days, now)
     counts = {name: conn.execute(sql.replace("DELETE", "SELECT count(*)", 1), (cutoff,)).fetchone()[0]
               for name, sql in _RULES.items()}
+    counts |= {name: conn.execute(f"SELECT count(*) FROM {table} WHERE {cond}",
+                                  {"mark": OUTPUT_REMOVED, "cutoff": cutoff}).fetchone()[0]
+               for name, (table, cond, _) in _BLANK.items()}
     return {"older_than": cutoff, "days": days, "would_remove": counts, "audit_events": "kept (hash chain)"}
 
 
@@ -51,5 +59,8 @@ def apply(conn: sqlite3.Connection, days: int, actor: str, owner=None, now: date
     with write_tx(conn):
         for name, sql in _RULES.items():
             removed[name] = conn.execute(sql, (cutoff,)).rowcount
+        for name, (table, cond, assign) in _BLANK.items():
+            removed[name] = conn.execute(f"UPDATE {table} SET {assign} WHERE {cond}",
+                                         {"mark": OUTPUT_REMOVED, "cutoff": cutoff}).rowcount
         audit.append_event(conn, "retention.applied", actor, {"older_than": cutoff, "removed": removed})
     return {"older_than": cutoff, "days": days, "removed": removed}

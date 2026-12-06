@@ -74,7 +74,7 @@ def test_workflows_health_policy_and_data(cli, ready, tmp_path, owner_tty):
     assert _j(cli(["retention", "plan", "--json"]))["would_remove"]["messages"] == 0
     assert cli(["retention", "plan", "--days", "1"])[0] == 2
     assert _j(cli(["retention", "apply", "--days", "30", "--json"]))["removed"] == {
-        "messages": 0, "bench_runs": 0, "memory": 0, "claims": 0}
+        "messages": 0, "bench_runs": 0, "memory": 0, "claims": 0, "evidence_output": 0}
 
 
 def test_bench_intel_views_and_generators(cli, ready, tmp_path):

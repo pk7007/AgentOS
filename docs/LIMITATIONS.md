@@ -156,8 +156,10 @@ offers tools only (no resources or prompts).
 
 Deleted or superseded memory is aged from when it was deleted or corrected, as the audit log records
 it, so a record written long ago and deleted today is kept for the whole retention period. Removing
-superseded versions shortens `memory history`. Evidence output tails and handover files are never
-pruned.
+superseded versions shortens `memory history`. Old evidence's output text is replaced by a note that it
+was removed (`evidence_output`); its exit code, hashes, command and HEAD stay, so an evaluation that cites
+it still checks, and `intel failures` leaves such evidence out instead of grouping it by the note. Handover
+files in the project are the project's and are never pruned.
 
 The audit log is a hash chain and is kept in full; removing events would make it unverifiable. Payloads
 are redacted when they are written.
@@ -181,8 +183,11 @@ a word such as `push` given to `git` for another purpose is a false alarm that a
 ## The automatic stale-worker check needs a host that reports
 
 On a tool call, the hook fails workers of the project that were heard from (an allowed tool call or a
-heartbeat) and then fell silent for an hour, at most once every five minutes. A worker that was never
-heard from is left alone, because it cannot be told apart from a busy one; `agentos health stale` lists it
+heartbeat) and then fell silent for an hour, at most once every five minutes. The hooks file written by
+default gates only the spawn tool, so it records no tool calls: there the check sees only workers that
+send `agentos health heartbeat`. `hook config HOST --guard-tools` runs the hook on every tool call, which
+makes the check cover every worker at the cost of a hook run per call; which to use is the owner's choice,
+and the default is unchanged. A worker that was never heard from is left alone, because it cannot be told apart from a busy one; `agentos health stale` lists it
 for a person. A single tool call that runs longer than an hour looks like silence. The note a worker
 leaves at termination is the host's to write: AgentOS flags a termination without one
 (`no_handover_note`) but cannot recover what was not written, and a worker failed by the check leaves
@@ -194,6 +199,11 @@ no note.
   checked over the syntax tree. The one named exception is `gen/clidocs.py`, which reads the parser to
   write `docs/CLI.md`. Boundaries between core modules are not checked. A second runtime dependency
   would need that rule changed on purpose.
+- **Settings.** `settings show` lists what is stored and, for each key, when changing it needs the owner,
+  as written next to the commands in `policy_log.SETTING_OWNERS`; each setting is changed by its own
+  command, which applies that setting's checks and owner rule. There is no generic `settings set`.
+- **API reference.** `docs/API.md` lists each module's public functions and classes with their
+  signatures and first docstring paragraph, generated from the source; it is a reference, not a guide.
 - **Departments.** A department lead is suggested from fixed thresholds (see the Boss loop above); they
   advise and are not tuned.
 - **Provenance.** Every memory record and every correction must name its source and author, but both
@@ -207,8 +217,9 @@ no note.
   message without a suggestion.
 - **Circuit breaker.** The window and floor are defaults the owner can tighten freely and loosen only
   with confirmation; they are not tuned against outcomes.
-- **Migrations.** The upgrade test fills a first-release database with projects and tasks; later
-  migrations that change other tables are tested on those tables empty.
+- **Migrations.** A database at every earlier schema version, with one synthetic row in every table, is
+  migrated to the current one and each table must keep its row; the test checks that rows survive, not
+  every value in them. The first-release upgrade test also checks the values of projects and tasks.
 - **Workflows** are shared by every project on the machine and are not parameterised.
 - **Diagnostics.** `doctor` checks the database (it reports damage but cannot repair it: restore a
   backup), the schema version, the audit chain, host CLIs and host models tables, and gives a fix hint
@@ -220,7 +231,8 @@ no note.
   the independent grader's judgement against `reports/AUDIT_CRITERIA.md`.
 - **Refusal remedies** are a fixed line per reason (printed under the refusal and listed in
   `docs/REASONS.md`), not advice tailored to the situation.
-- **Licences** of the locked dependencies are read from the installed package metadata and checked
+- **Licences** of the locked dependencies are read from the installed package metadata and checked, each
+  name as a whole against a fixed list of names,
   against an allowlist; that is not a legal review.
 
 ## Hosts

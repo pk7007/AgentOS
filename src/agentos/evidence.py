@@ -23,6 +23,8 @@ from agentos.redact import redact
 from agentos.util import new_id, now_iso
 
 TAIL_CHARS = 4000
+# what `retention apply` leaves in place of old output; the exit code and the output hashes stay
+OUTPUT_REMOVED = "[output removed by retention; the exit code and output hashes are kept]"
 DEFAULT_TIMEOUT_S = 900
 
 # Commands that reach outside this machine or publish something. A check that grades work never needs

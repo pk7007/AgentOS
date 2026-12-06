@@ -36,7 +36,7 @@ It runs entirely on your machine: no server, no network calls, no cost.
 - [Other hosts](#other-hosts)
 - [Host adapters](#host-adapters)
 - [Troubleshooting](#troubleshooting) (more in [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md))
-- [Recovery runbook](docs/RUNBOOK.md), [worked examples](docs/EXAMPLES.md), [full command reference](docs/CLI.md), [every refusal reason](docs/REASONS.md)
+- [Recovery runbook](docs/RUNBOOK.md), [worked examples](docs/EXAMPLES.md), [full command reference](docs/CLI.md), [every refusal reason](docs/REASONS.md), [Python API](docs/API.md)
 - [Development](#development)
 - [Project layout](#project-layout)
 
@@ -403,8 +403,10 @@ When a task fails its last retry, AgentOS escalates to the owner on its own: the
   values, the emergency stop) with a version number and a hash; `agentos policy history` lists every
   change with who made it. `agentos policy project-limit max_concurrent 2` tightens one project only.
 - `agentos retention plan` counts read messages, old benchmark runs, released claims and deleted memory older
-  than 90 days;
+  than 90 days, and old evidence whose output text can go (its exit code and hashes stay);
   `agentos retention apply` removes them (owner). The audit log is never pruned.
+- `agentos settings show` lists every stored setting, the command that changes it and when that change needs
+  the owner (for example "to raise a limit"); the owner PIN is not shown.
 - `agentos bench run` measures admission, audit appends, memory search and chain verification on a
   scratch database, also after the ledger has grown; `agentos bench history` flags a run more than 1.5
   times slower than earlier ones.
@@ -453,7 +455,7 @@ not initialized, `3` refused by policy, `4` not found, `5` integrity failure.
 | Visibility | `dashboard`, `observe agents / tree / progress / recruitment / terminations / performance / resources / experiments / changes / incidents / controls / timeline / spans` |
 | Coordination | `msg send --from --to TEXT [--kind] [--task]`, `msg inbox WHO [--all] [--mark-read]`, `msg escalate --from TEXT`, `claim take ID PATH...`, `claim release ID [PATH...]`, `claim list`, `workflow save NAME --file F`, `workflow from-objective OBJ NAME`, `workflow list / show NAME`, `workflow apply OBJ NAME` |
 | Health | `health heartbeat ID`, `health stale [--after-minutes N]`, `health reap [--after-minutes N]`, `health breaker [--window N] [--floor X]` |
-| Policy and data | `policy show`, `policy history`, `policy project-limit FIELD VALUE`, `retention plan / apply [--days N]` |
+| Policy and data | `policy show`, `policy history`, `policy project-limit FIELD VALUE`, `retention plan / apply [--days N]`, `settings show` |
 | Benchmarks | `bench run [--n N] [--no-record]`, `bench history [--name]` |
 | Integrations | `mcp serve`, `gen schemas`, `gen docs` |
 | Host adapters | `host list`, `host install HOST [--dest DIR] [--profile F]`, `host drift HOST`, `host rollback HOST`, `host uninstall HOST [--force]`, `host bootstrap HOST [--remove]`, `host check HOST`, `host history [HOST]` |

@@ -1,5 +1,5 @@
 """health heartbeat | stale | reap; policy show | history | project-limit; bench run | history;
-retention plan | apply; mcp serve.
+retention plan | apply; settings show; mcp serve.
 
 Running AgentOS itself: worker liveness and recovery, the versioned policy, benchmarks of AgentOS's own speed,
 data retention, and a read-only Model Context Protocol server."""
@@ -48,7 +48,10 @@ def register(sub, common) -> None:
     cmd(b, "history", cmd_bench_history, "the trend of each benchmark and whether the latest run regressed"
         ).add_argument("--name", default=None)
 
-    r = group("retention", "remove read messages, old benchmark runs, released claims and deleted memory for good")
+    st = group("settings", "every stored setting and the command that changes it")
+    cmd(st, "show", cmd_settings_show, "list stored settings, the command that changes each, and when that needs the owner")
+    r = group("retention", "remove read messages, old benchmark runs, released claims, old evidence output and"
+                           " deleted memory for good")
     cmd(r, "plan", cmd_ret_plan, "count what would be removed").add_argument("--days", type=int, default=90)
     cmd(r, "apply", cmd_ret_apply, "remove it (owner only)").add_argument("--days", type=int, default=90)
 
@@ -101,6 +104,11 @@ def cmd_reap(conn, args, ctx):
 @_run
 def cmd_policy_show(conn, args, ctx):
     return policy_log.snapshot(conn)
+
+
+@_run
+def cmd_settings_show(conn, args, ctx):
+    return {"settings": policy_log.settings(conn)}
 
 
 @_run

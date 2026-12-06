@@ -5,3 +5,9 @@ description = "Local ledger and referee for multi-agent coding: admission limits
 author = "AgentOS contributors"
 # sha256 of skills/agentos/SKILL.md for this version: change the skill, bump the version, update this
 skill_sha256 = "d50e8b1b39c4fcd7982415b742fc662c9aab93bd2659435d1a450157a6a1ff0e"
+
+# every released version and the skill it shipped; a version, once listed, never gets another skill.
+# 0.1.0 is its last state: before this check existed the skill changed several times within 0.1.0.
+[skill_history]
+"0.1.0" = "a4014820ed5f7d2f4986ee4a018ea56c0825cbb84f895edcfca6e0fc60045131"
+"0.2.0" = "d50e8b1b39c4fcd7982415b742fc662c9aab93bd2659435d1a450157a6a1ff0e"

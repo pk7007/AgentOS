@@ -17,6 +17,11 @@ TESTS = ROOT / "tests"
 SUITES = "unit|integration|security|resilience|concurrency|live"
 CITE = re.compile(rf"`(?:((?:{SUITES})/test_\w+\.py)(?:::(\w+\*?))?|::(\w+\*?))`")
 ALLOWED_LICENCES = ("MIT", "BSD", "Apache", "PSF", "Python Software Foundation", "ISC")
+# the exact names (SPDX ids and the trove classifiers' names) those licences go by; a term must be one of them
+ALLOWED_NAMES = re.compile(
+    r"MIT|MIT License|0BSD|BSD|BSD-[23]-Clause|BSD License|Apache-2\.0|Apache Software License"
+    r"|Apache License,? Version 2\.0|Apache License 2\.0|PSF-2\.0|Python-2\.0|Python Software Foundation License"
+    r"|ISC|ISC License(?: \(ISCL\))?", re.IGNORECASE)
 
 
 def _test_names(path: Path) -> set[str]:
@@ -76,7 +81,7 @@ LOCK = (ROOT / "requirements-lock.txt").read_text(encoding="utf-8")
 
 
 def _locked(text: str = LOCK) -> dict[str, str]:
-    pins = re.findall(r"^([A-Za-z0-9_.\-]+)==([^\s\\]+)", text, re.MULTILINE)
+    pins = re.findall(r"^([A-Za-z0-9_.\-]+)(?:\[[^\]]*\])?==([^\s\\]+)", text, re.MULTILINE)
     return {canonicalize_name(n): v for n, v in pins}
 
 
@@ -91,11 +96,9 @@ def _licence_terms(meta) -> list[str]:
 
 
 def _allowed(terms: list[str]) -> bool:
-    """Every licence named must be on the allowlist; one copyleft, proprietary or unknown name refuses."""
-    copyleft = re.compile(r"\b(A?GPL|LGPL|SSPL|EUPL|CC-BY-NC)", re.IGNORECASE)
-    return bool(terms) and all(
-        not copyleft.search(t) and "proprietary" not in t.lower()
-        and any(a.lower() in t.lower() for a in ALLOWED_LICENCES) for t in terms)
+    """Every licence named must be on the allowlist, matched as a whole name (a name that merely contains
+    "MIT" or "ISC" is not MIT or ISC); one copyleft, proprietary or unknown name refuses."""
+    return bool(terms) and all(ALLOWED_NAMES.fullmatch(t.strip()) for t in terms)
 
 
 @pytest.mark.parametrize("meta, ok", [
@@ -105,6 +108,10 @@ def _allowed(terms: list[str]) -> bool:
     ({"License-Expression": "Proprietary AND MIT"}, False),
     ({"License-Expression": "LicenseRef-Proprietary AND BSD-3-Clause"}, False),
     ({"License-Expression": "LicenseRef-Custom"}, False), ({}, False),
+    # names that only contain an allowed one
+    ({"License-Expression": "LicenseRef-Limited-Use"}, False), ({"License-Expression": "Commercial-Permitted"}, False),
+    ({"License-Expression": "LicenseRef-Miscellaneous"}, False), ({"License": "Custom Limited Licence"}, False),
+    ({"Classifier": ["License :: OSI Approved :: MIT License"]}, True), ({"Classifier": ["License :: OSI Approved :: ISC License (ISCL)"]}, True),
     ({"Classifier": ["License :: OSI Approved :: GNU Lesser General Public License v3 (LGPLv3)"]}, False),
 ])
 def test_the_licence_rule_refuses_copyleft_proprietary_and_unknown_licences(meta, ok):
@@ -124,6 +131,46 @@ def test_every_locked_dependency_has_an_allowed_licence(name):
     assert dist.version == _locked()[name], f"{name} {dist.version} is installed, not the locked {_locked()[name]}"
     terms = _licence_terms(dist.metadata)
     assert _allowed(terms), f"{name}: {terms or 'no licence'}"
+
+
+def _locked_extras(text: str = LOCK) -> dict[str, set[str]]:
+    return {canonicalize_name(n): {e.strip() for e in (x or "").split(",") if e.strip()}
+            for n, x in re.findall(r"^([A-Za-z0-9_.\-]+)(?:\[([^\]]*)\])?==", text, re.MULTILINE)}
+
+
+def _unpinned_extras(requires: dict[str, list[str]], extras: dict[str, set[str]]) -> list[str]:
+    """Extras a locked package asks of another locked package that the lock does not name. Older pip in
+    hash mode treats such a request as a second, unpinned requirement and refuses the whole install."""
+    problems = []
+    for parent, reqs in requires.items():
+        for spec in reqs:
+            req = Requirement(spec)
+            if req.marker and not req.marker.evaluate({"extra": ""}):
+                continue  # only installed with an extra of the parent, or on another platform or Python
+            name = canonicalize_name(req.name)
+            if name in extras and (missing := set(req.extras) - extras[name]):
+                problems.append(f"{parent} asks for {name}[{','.join(sorted(missing))}]: pin it with those extras")
+    return problems
+
+
+def test_extras_asked_for_inside_the_lock_are_pinned():
+    extras = _locked_extras()
+    requires = {}
+    for name in extras:
+        try:
+            requires[name] = metadata.distribution(name).requires or []
+        except metadata.PackageNotFoundError:
+            continue  # a platform-specific dependency not installed here
+    assert "pytest-cov" in requires  # the package whose request broke the install under pip 22
+    assert _unpinned_extras(requires, extras) == []
+
+
+def test_the_extras_check_catches_a_planted_unpinned_extra():
+    requires = {"pytest-cov": ["coverage[toml]>=7.10", "colorama; sys_platform == 'nowhere'",
+                               "virtualenv; extra == 'testing'"]}
+    assert _unpinned_extras(requires, {"coverage": set(), "colorama": set(), "pytest-cov": set()}) == [
+        "pytest-cov asks for coverage[toml]: pin it with those extras"]
+    assert _unpinned_extras(requires, {"coverage": {"toml"}, "pytest-cov": set()}) == []
 
 
 def _range_problems(declared: list[str], locked: dict[str, str]) -> list[str]:

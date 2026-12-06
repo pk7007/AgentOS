@@ -18,6 +18,40 @@ CHANGE_KINDS = ("limits.set", "limits.host", "limits.project", "budget.set", "go
                 "improve.promoted", "improve.rolled_back", "health.breaker_set", "settings.set")
 
 
+# each stored setting: the command that changes it, and when that change needs the owner (as the command
+# enforces it); a key no command writes is reported as such
+SETTING_OWNERS = (
+    ("limits.", "agentos limits set", "to raise a limit"),
+    ("host.", "agentos limits host", "never: a host limit can only tighten"),
+    ("project.", "agentos policy project-limit", "to raise a project limit"),
+    ("breaker.", "agentos health breaker", "to make the breaker milder"),
+    ("policy.", "agentos improve decide", "no: a change is promoted only on graded evidence"),
+    ("governance.emergency_stop", "agentos stop", "to lift the stop (anyone may engage it)"),
+    ("governance.owner_pin", "agentos owner pin", "always"),
+    ("health.last_auto_reap.", "the hook (automatic stale-worker check)", "no: bookkeeping"),
+)
+HIDDEN = ("governance.owner_pin",)
+
+
+def settings(conn: sqlite3.Connection) -> list[dict]:
+    """Every setting stored in the ledger, with the command that changes it and when that change needs the
+    owner. The owner PIN's stored hash is not shown; a value that is not valid JSON is shown as stored, with
+    a problem note, instead of failing."""
+    out = []
+    for key, raw in conn.execute("SELECT key, value FROM settings ORDER BY key"):
+        rule = next((r for r in SETTING_OWNERS if key.startswith(r[0])), None)
+        row = {"key": key, "value": "(set, not shown)" if key.startswith(HIDDEN) else raw,
+               "changed_by": rule[1] if rule else "no AgentOS command (written by hand or by an older version)",
+               "owner_needed": rule[2] if rule else "unknown: no AgentOS command writes this key"}
+        if not key.startswith(HIDDEN):
+            try:
+                row["value"] = json.loads(raw)
+            except (json.JSONDecodeError, TypeError):
+                row["problem"] = "not valid JSON: AgentOS cannot read this value; correct or remove it"
+        out.append(row)
+    return out
+
+
 def _marks() -> str:
     return ",".join("?" * len(CHANGE_KINDS))
 

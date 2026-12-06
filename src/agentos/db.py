@@ -82,11 +82,14 @@ def write_tx(conn: sqlite3.Connection):
         conn.execute("COMMIT")
 
 
-def require_initialized() -> sqlite3.Connection:
+def require_initialized(migrate_now: bool = True) -> sqlite3.Connection:
+    """Open the ledger, migrated to this version's schema unless `migrate_now` is False: a backup taken
+    before an upgrade must hold the schema as it was."""
     if not paths.db_path().exists():
         raise NotInitialized("AgentOS is not initialized. Run: agentos init")
     conn = connect()
-    migrate(conn)
+    if migrate_now:
+        migrate(conn)
     return conn
 
 

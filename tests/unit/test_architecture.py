@@ -66,6 +66,7 @@ def test_every_locked_dependency_is_pinned_with_hashes():
     pins = {}
     for e in entries:
         name, _, version = e.split()[0].partition("==")
+        name = name.split("[")[0]  # a pin may name extras: coverage[toml]==...
         assert version, f"{name} is not pinned with =="
         hashes = re.findall(r"--hash=sha256:([0-9a-f]{64})\b", e)
         assert hashes, f"{name} has no sha256 hash"

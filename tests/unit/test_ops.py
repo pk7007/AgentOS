@@ -102,7 +102,8 @@ def test_retention_removes_only_expired_data_and_needs_the_owner(seeded, project
     comms.claim(seeded, project.id, b, ["working.py"], "t")  # held: never removed
     events = seeded.execute("SELECT count(*) FROM events").fetchone()[0]
     # written 200 days ago but deleted today: it counts from its deletion, so it is kept for now
-    assert retention.plan(seeded, 90)["would_remove"] == {"messages": 1, "bench_runs": 0, "memory": 0, "claims": 1}
+    assert retention.plan(seeded, 90)["would_remove"] == {"messages": 1, "bench_runs": 0, "memory": 0, "claims": 1,
+                                                          "evidence_output": 0}
     later = datetime.now(UTC) + timedelta(days=100)
     assert retention.plan(seeded, 90, now=later)["would_remove"]["memory"] == 1
     with pytest.raises(PolicyDenied):
@@ -110,7 +111,7 @@ def test_retention_removes_only_expired_data_and_needs_the_owner(seeded, project
     with pytest.raises(UsageError):
         retention.plan(seeded, 1)
     assert retention.apply(seeded, 90, "t", owner=owner, now=later)["removed"] == {
-        "messages": 1, "bench_runs": 0, "memory": 1, "claims": 1}
+        "messages": 1, "bench_runs": 0, "memory": 1, "claims": 1, "evidence_output": 0}
     assert seeded.execute("SELECT count(*) FROM messages").fetchone()[0] == 1  # the unread one stays
     assert [c["path"] for c in comms.claims(seeded, project.id)] == ["working.py"]
     assert memory.search(seeded, project.id, "forgotten") == [] and memory.inspect(seeded, kept.id)

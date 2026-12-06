@@ -24,7 +24,7 @@ def register(sub, common) -> None:
     sc.add_argument("--out", type=Path, default=REPO / "schemas")
     sc.set_defaults(func=cmd_schemas)
     d = s.add_parser("docs", parents=[common],
-                     help="docs/CLI.md, the command reference, and docs/REASONS.md, every refusal reason")
+                     help="docs/CLI.md (commands), docs/REASONS.md (refusal reasons) and docs/API.md (Python API)")
     d.add_argument("--out", type=Path, default=REPO / "docs" / "CLI.md")
     d.set_defaults(func=cmd_docs)
 
@@ -55,7 +55,8 @@ def cmd_schemas(args, ctx):
 
 
 def cmd_docs(args, ctx):
-    from agentos.gen import clidocs, reasons
+    from agentos.gen import apiref, clidocs, reasons
 
     return {"written": clidocs.generate(args.out),
-            "reasons": reasons.generate(Path(args.out).parent / "REASONS.md")}
+            "reasons": reasons.generate(Path(args.out).parent / "REASONS.md"),
+            "api": apiref.generate(Path(args.out).parent / "API.md")}

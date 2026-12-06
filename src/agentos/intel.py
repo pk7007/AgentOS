@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 from agentos import audit, governor, lifecycle, memory, performance, recruit, tasks, templates
 from agentos.db import write_tx
 from agentos.errors import NotFound, PolicyDenied, UsageError
+from agentos.evidence import OUTPUT_REMOVED
 from agentos.memory import ORG_LAYERS, Layer
 from agentos.paths import agentos_home
 from agentos.templates import TemplateStatus
@@ -401,8 +402,10 @@ def _pattern_text(p: dict) -> str:
 def failure_patterns(conn: sqlite3.Connection, project_id: str, min_count: int = 2, actor: str | None = None,
                      record: bool = False) -> dict:
     groups: dict[str, dict] = {}
+    # evidence whose output retention removed has no error line left to group by: it is left out
     for row in conn.execute("SELECT * FROM evidence WHERE project_id=? AND (exit_code<>0 OR timed_out=1) "
-                            "ORDER BY started_at, rowid", (project_id,)):
+                            "AND (timed_out=1 OR output_tail<>?) ORDER BY started_at, rowid",
+                            (project_id, OUTPUT_REMOVED)):
         sig = signature(row["output_tail"], bool(row["timed_out"]))
         g = groups.setdefault(sig, {"kind": "error", "signature": sig, "count": 0, "evidence": [], "commands": set()})
         g["count"] += 1

@@ -59,7 +59,18 @@ def doctor_checks() -> tuple[list[dict], bool]:
                 result = conn.execute("PRAGMA integrity_check").fetchone()[0]
                 integrity_ok = result == "ok"
                 checks.append(_check("database", "VERIFIED" if integrity_ok else "UNSUPPORTED", result))
-                checks.append(_check("schema_version", "VERIFIED", str(db.current_version(conn))))
+                have = db.current_version(conn)
+                if have < db.SCHEMA_VERSION:
+                    checks.append(_check("schema_version", "UNSUPPORTED",
+                                         f"v{have}; this AgentOS needs v{db.SCHEMA_VERSION}: run `agentos backup`"
+                                         " (it copies the database as it is), then `agentos init` to migrate"))
+                elif have > db.SCHEMA_VERSION:
+                    integrity_ok = False  # every other command refuses it too (exit 5)
+                    checks.append(_check("schema_version", "UNSUPPORTED",
+                                         f"v{have} is newer than this AgentOS (v{db.SCHEMA_VERSION}), which cannot"
+                                         " use it: run the AgentOS version that wrote it"))
+                else:
+                    checks.append(_check("schema_version", "VERIFIED", str(have)))
                 checks.extend(_extra_checks(conn))
             finally:
                 conn.close()
@@ -140,7 +151,7 @@ def cmd_status(args, ctx):
 
 
 def cmd_backup(args, ctx):
-    conn = db.require_initialized()
+    conn = db.require_initialized(migrate_now=False)  # the copy keeps the schema as it is, before an upgrade
     try:
         path = db.backup(conn, args.dest)
     finally:

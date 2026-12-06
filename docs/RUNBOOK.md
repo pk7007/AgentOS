@@ -80,5 +80,6 @@ agentos host rollback codex
 
 ## Disk usage
 
-`agentos retention plan --days 90` counts read messages, old benchmark runs and deleted memory that can go;
+`agentos retention plan --days 90` counts read messages, old benchmark runs, released claims, deleted memory
+and old evidence output that can go;
 `agentos retention apply --days 90` removes them (*owner*). The audit log is never pruned.

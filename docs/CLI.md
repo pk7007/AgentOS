@@ -677,7 +677,7 @@ JSON Schema files for AgentOS records
 
 ### `agentos gen docs`
 
-docs/CLI.md, the command reference, and docs/REASONS.md, every refusal reason
+docs/CLI.md (commands), docs/REASONS.md (refusal reasons) and docs/API.md (Python API)
 
 | Argument | Meaning |
 | --- | --- |
@@ -1712,9 +1712,17 @@ the trend of each benchmark and whether the latest run regressed
 | --- | --- |
 | `--name` |  |
 
+## `agentos settings`
+
+every stored setting and the command that changes it
+
+### `agentos settings show`
+
+list stored settings, the command that changes each, and when that needs the owner
+
 ## `agentos retention`
 
-remove read messages, old benchmark runs, released claims and deleted memory for good
+remove read messages, old benchmark runs, released claims, old evidence output and deleted memory for good
 
 ### `agentos retention plan`
 
