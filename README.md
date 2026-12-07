@@ -501,16 +501,21 @@ The phrase is shown in the prompt, so anything that can drive a terminal could t
 second factor, set an owner PIN once with `agentos owner pin set`: every confirmation then also
 asks for the PIN, unechoed. It is stored only as a salted scrypt hash and never logged.
 
-- raising any limit
+- raising any limit, including one project's limit (`policy project-limit`)
 - setting a `usd` budget above `max_paid_spend_usd`
+- making the circuit breaker milder (`health breaker`)
 - retiring a template, or releasing one from quarantine
 - replacing a working template by hand (`template add` with an id that exists); otherwise changes
   go through an `improve` experiment
 - granting an approval
 - lifting the emergency stop
 - restoring the database from a backup
-- changing protected settings
+- removing old data for good (`retention apply`)
+- running a command that reaches outside this machine through `evidence run` (for example
+  `git push`, `pip install`, `curl`); without the owner it is refused and the refusal is recorded
 - grading an agent as `owner`, and setting or clearing the owner PIN
+
+`agentos settings show` lists every stored setting and when changing it needs the owner.
 
 ## Where your data lives
 
@@ -524,7 +529,9 @@ asks for the PIN, unechoed. It is stored only as a salted scrypt hash and never 
 Environment variables: `AGENTOS_HOME` moves all of the above; `AGENTOS_ACTOR` sets the name
 recorded in the audit log (default `host`).
 
-Back up with `agentos backup`. Restoring (`agentos restore FILE`) checks the file is a valid
+Back up with `agentos backup`. It copies the database as it is, without migrating it, so a backup taken
+before `agentos init` upgrades the schema keeps the old one; `agentos doctor` says when a migration is
+waiting. Restoring (`agentos restore FILE`) checks the file is a valid
 AgentOS database with a schema this version understands, and keeps a safety copy of the
 database it replaces.
 
@@ -565,6 +572,10 @@ conversation history. Details and the compatibility reports: [docs/HOSTS.md](doc
 | `path_claimed` (exit 3) | another active worker holds the path; message it or wait (see docs/TROUBLESHOOTING.md) |
 | a template was suspended without a review | the circuit breaker tripped (three evaluations below 30); see `agentos observe incidents` |
 | `doctor` shows `codex_cli: UNSUPPORTED` | the Codex CLI isn't on PATH; AgentOS still works, the plugin just can't be used |
+| `doctor` shows `schema_version: UNSUPPORTED` (older) | a migration is waiting: run `agentos backup`, then `agentos init` |
+| `doctor` shows `schema_version: UNSUPPORTED` (newer, exit 5) | the database was written by a newer AgentOS; run that version |
+| `external_action` (exit 3) from `evidence run` | the command reaches outside this machine; a check does not need it, and running it needs the owner at a terminal |
+| `settings show` notes `not valid JSON` | a setting was edited by hand; correct or remove that row |
 
 ## Development
 
@@ -578,10 +589,16 @@ python -m venv .venv
 ```
 
 After changing anything in `definitions/`, regenerate the committed plugin with
-`agentos gen codex --force`; after changing a model or a command, run `agentos gen schemas` and
-`agentos gen docs`. Tests fail if `plugins/codex/`, `schemas/` or `docs/CLI.md` is out of date, and another
-parses every `agentos` command shown in the skill, this README and the guides in `docs/`. After changing a
-pin in `requirements-lock.txt`, run `python scripts/lock_hashes.py` to refresh its hashes.
+`agentos gen codex --force`; a changed skill also needs a new version, with its hash added to
+`[skill_history]` in `definitions/plugin.toml`. After changing a model, a command, a refusal reason or a
+public function, run `agentos gen schemas` and `agentos gen docs` (which writes `docs/CLI.md`,
+`docs/REASONS.md` and `docs/API.md`). Tests fail if `plugins/codex/`, `schemas/` or any of those three
+files is out of date, and another parses every `agentos` command shown in the skill, this README and the
+guides in `docs/`.
+
+After changing a pin in `requirements-lock.txt`, run `python scripts/lock_hashes.py` to refresh its hashes.
+Pin a package with any extras another locked package asks for (for example `coverage[toml]`); a test
+fails otherwise, because older pip refuses the whole install in hash mode.
 
 ## Project layout
 
@@ -590,13 +607,13 @@ definitions/          source of truth for agents, the skill and plugin metadata
 plugins/codex/        generated Codex plugin (committed)
 src/agentos/          the package: one module per concern
   cli/                one module per command group
-  gen/                plugin generators
-  migrations/         SQLite schema
+  gen/                generators: host plugins, JSON schemas, CLI.md, REASONS.md, API.md
+  migrations/         SQLite schema, one file per version
 scripts/              install.ps1, uninstall.ps1, lock_hashes.py
 schemas/              generated JSON Schema files
 tests/                unit, integration, security, concurrency and live tests
-docs/                 limitations, host profiles, design spec and plan
-reports/AUDIT.md      criterion-by-criterion audit with evidence
+docs/                 guides, generated references (CLI, refusal reasons, Python API), limitations
+reports/              AUDIT.md (criterion-by-criterion evidence), Phase 9 scores and deliverables
 ```
 
 ## License
